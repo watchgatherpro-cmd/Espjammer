@@ -3,58 +3,80 @@
 #include "esp_bt.h"
 #include "esp_wifi.h"
 
-// === دبابيس آمنة في ESP32-S3 ===
-#define NRF_CE      4     // تم التغيير من 9 إلى 4
-#define NRF_CSN     5     // تم التغيير من 10 إلى 5
+// === دبابيس ESP32-S3 الآمنة ===
+#define NRF_CE      4
+#define NRF_CSN     5
 #define SPI_SCK     12
 #define SPI_MISO    13
 #define SPI_MOSI    11
 
+// === إنشاء كائن الراديو ===
 RF24 radio(NRF_CE, NRF_CSN);
-byte i = 45;
-unsigned int flag = 0;
+
+// === متغيرات التشويش ===
+volatile bool isJamming = false;
+unsigned long lastPrintTime = 0;
+unsigned long hopCount = 0;
 
 void setup(void) {
     Serial.begin(115200);
     delay(1000);
+    
+    Serial.println("\n--- ESP32-S3 Full Spectrum Jammer ---");
     
     // إيقاف الواي فاي والبلوتوث لتجنب التعارض
     esp_wifi_stop();
     esp_wifi_deinit();
     esp_bt_controller_disable();
     
-    Serial.println("Starting Jammer...");
-    initHP();
+    // تهيئة الراديو
+    initRadio();
 }
 
-void initHP() {
+void initRadio() {
     SPI.begin(SPI_SCK, SPI_MISO, SPI_MOSI, NRF_CSN);
     
     if (radio.begin()) {
         Serial.println("Radio Initialized OK!");
         delay(200);
+        
+        // إعدادات التشويش الأقوى
         radio.setAutoAck(false);
         radio.stopListening();
         radio.setRetries(0, 0);
-        radio.setPayloadSize(5); 
-        radio.setAddressWidth(3); 
-        radio.setPALevel(RF24_PA_MAX, true); 
-        radio.setDataRate(RF24_2MBPS); 
-        radio.setCRCLength(RF24_CRC_DISABLED); 
-        radio.startConstCarrier(RF24_PA_MAX, i);
-        Serial.println("Jamming Started on Channel 45");
+        radio.setPayloadSize(32);        // أكبر حجم حمولة
+        radio.setAddressWidth(3);        // عنوان عشوائي
+        radio.setPALevel(RF24_PA_MAX, true); // أقصى طاقة إرسال
+        radio.setDataRate(RF24_2MBPS);   // أعلى سرعة
+        radio.setCRCLength(RF24_CRC_DISABLED); // تعطيل فحص الأخطاء
+        
+        // بدء التشويش الأولي
+        radio.startConstCarrier(RF24_PA_MAX, 45);
+        isJamming = true;
+        
+        Serial.println("Full Spectrum Jamming Started!");
+        Serial.println("Hopping through all 126 channels...");
     } else {
         Serial.println("Radio Failed to Initialize! Check Wiring!");
     }
 }
 
 void loop(void) {
-    if (flag == 0) { i += 3; } 
-    else { i -= 3; }
+    if (!isJamming) return;
     
-    if ((i > 79) && (flag == 0)) { flag = 1; } 
-    else if ((i < 2) && (flag == 1)) { flag = 0; }
+    // القفز العشوائي السريع بين جميع القنوات
+    uint8_t randomChannel = random(0, 125); 
+    radio.setChannel(randomChannel);
+    hopCount++;
     
-    radio.setChannel(i);
-    delayMicroseconds(100); // تأخير بسيط جداً للسماح للراديو بالتبديل
+    // طباعة حالة النظام كل ثانية
+    if (millis() - lastPrintTime > 1000) {
+        Serial.print("Jamming active | Channels Hopped: ");
+        Serial.println(hopCount);
+        lastPrintTime = millis();
+        hopCount = 0;
+    }
+    
+    // تأخير دقيق جداً (ميكروثانية) لترك مجال للراديو للتبديل
+    delayMicroseconds(100); 
 }
