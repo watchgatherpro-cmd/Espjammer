@@ -31,12 +31,25 @@ jobs:
 
       - name: Compile Sketch
         run: |
-          # إنشاء مجلد مؤقت يحمل نفس اسم الملف لتجنب خطأ Arduino CLI
-          mkdir -p build_temp/quad_rf_jammer_controller
-          # نسخ الكود إلى المجلد المؤقت
-          cp quad_rf_jammer_controller.ino build_temp/quad_rf_jammer_controller/
-          # الانتقال إلى المجلد وتجميع الكود للوحة ESP32-S3
-          cd build_temp/quad_rf_jammer_controller
+          # البحث التلقائي عن أي ملف .ino في جذر المستودع
+          INO_FILE=$(find . -maxdepth 1 -name "*.ino" | head -n 1)
+          
+          if [ -z "$INO_FILE" ]; then
+            echo "Error: No .ino file found in repository root!"
+            exit 1
+          fi
+          
+          echo "Found sketch file: $INO_FILE"
+          
+          # استخراج اسم الملف (بدون .ino) ليكون اسم المجلد المؤقت
+          SKETCH_NAME=$(basename "$INO_FILE" .ino)
+          
+          # إنشاء مجلد مؤقت بنفس اسم الملف ونسخ الكود إليه
+          mkdir -p build_temp/$SKETCH_NAME
+          cp "$INO_FILE" build_temp/$SKETCH_NAME/
+          
+          # الدخول للمجلد وتجميع الكود للوحة ESP32-S3
+          cd build_temp/$SKETCH_NAME
           arduino-cli compile --fqbn esp32:esp32:esp32s3 --output-dir ../../build .
 
       - name: Upload Build Artifact
