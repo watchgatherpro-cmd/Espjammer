@@ -1,4 +1,4 @@
-name: Build nrfBlueNullifier
+name: Build Espjammer
 
 on:
   push:
@@ -31,10 +31,10 @@ jobs:
 
       - name: Build Sketch
         run: |
-          arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi --output-dir build nrfBlueNullifier.ino
+          arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi --output-dir build quad_rf_jammer.ino
 
       - name: Upload Firmware
         uses: actions/upload-artifact@v4
         with:
-          name: nrfBlueNullifier-firmware
+          name: Espjammer-firmware
           path: build/*.bin
