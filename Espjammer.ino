@@ -7,7 +7,7 @@
 
 #include <RF24.h>
 #include <esp_bt.h>
-#include <esp_bt_main.h>
+//#include <esp_bt_main.h>
 
 SPIClass *sp = nullptr;
 RF24 radio(22, 21, 19909090); // CE, CSN, SPI Speed
