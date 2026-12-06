@@ -1,67 +1,63 @@
 /*
- * WARNING: Jamming is illegal in most countries. 
- * This code is for educational purposes only. 
- * Do not use this code for illegal activities. 
- * Unauthorized jamming can result in severe penalties, including fines and imprisonment.
- * For more information on regulations, refer to local laws and telecommunications authorities.
- * DISCLAIMER: The author does not take responsibility for any illegal or harmful use of this code.
- */
- 
- /*
- nrf24   esp32-S3
- 1 (VCC)	3.3V
- 2 (GND)	GND
- 3 (CE)     4
- 4 (CSN)    5
- 5 (MOSI)  11
- 6 (SCK)   12
- 7 (MISO)  13
+ * nrfBlueNullifier
+ * A tool which jam classic bluetooth signals using 1 
+ * nrf24L01+PA/LNA module at VSPI.
+ * Author - WireBits
  */
 
-#include <SPI.h>
-#include "RF24.h"
+#include <RF24.h>
+#include <esp_bt.h>
+#include <esp_bt_main.h>
 
-// تعريف دبابيس SPI الخاصة بـ ESP32-S3
-#define SCK_PIN  12
-#define MISO_PIN 13
-#define MOSI_PIN 11
-#define CSN_PIN  5
-#define CE_PIN   4
+SPIClass *sp = nullptr;
+RF24 radio(22, 21, 19909090); // CE, CSN, SPI Speed
 
-// تهيئة الراديو مع تمرير دبابيس CE و CSN
-RF24 radio(CE_PIN, CSN_PIN);
+byte i = 45, ptr_hop = 0, flag = 0;
+byte hopping_channel[] = {32, 34, 46, 48, 50, 52, 0,
+                          1, 2, 4, 6, 8, 22, 24, 26, 28, 30, 74, 76, 78, 80,
+                          82, 84, 86};
 
-// قنوات البلوتوث (يتم القفز بينها)
-byte hopping_channel[] = { 32, 34, 46, 48, 50, 52, 0, 1, 2, 4, 6, 8, 22, 24, 26, 28, 30, 74, 76, 78, 80, 82, 84, 86 };
-byte ptr_hop = 0;
-
-void setup(void) {
-  Serial.begin(115200);
-  delay(2000); // انتظار بسيط
+void nrfSPIInit() {
+  sp = new SPIClass(VSPI);
+  sp->begin();
   
-  // الخطوة الأهم: تهيئة SPI بدبابيس ESP32-S3
-  SPI.begin(SCK_PIN, MISO_PIN, MOSI_PIN, CSN_PIN);
-  
-  RF();
+  if (radio.begin(sp)) {
+    radio.setAutoAck(false);
+    radio.stopListening();
+    radio.setRetries(0, 0);
+    radio.setPayloadSize(31);
+    radio.setAddressWidth(4);
+    radio.setPALevel(RF24_PA_MAX, true);
+    radio.setDataRate(RF24_2MBPS);
+    radio.setCRCLength(RF24_CRC_DISABLED);
+    radio.startConstCarrier(RF24_PA_MAX, i);
+  }
 }
 
-void RF() {
-  if (!radio.begin()) {
-    Serial.println("فشل الاتصال بوحدة NRF24! تحقق من التوصيلات.");
-    while (1) {}
+void adjustAndSweepChannels() {
+  flag = (i > 79) ? 1 : ((i < 2) ? 0 : flag);
+  i += flag ? -2 : 2;
+  
+  for (int j = 0; j <= 79; j++) {
+    radio.setChannel(j);
+  }
+}
+
+void setup() {
+  // إيقاف البلوتوث الداخلي للـ ESP32 لتجنب التداخل
+  esp_bt_controller_deinit();
+  
+  if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_ENABLED) {
+    esp_bluedroid_disable();
+    esp_bluedroid_deinit();
   }
   
-  // تشغيل التشويش المستمر على أقصى طاقة
-  radio.startConstCarrier(RF24_PA_MAX, 45);
-  radio.setDataRate(RF24_2MBPS);
-  Serial.println("بدأ التشويش...");
+  nrfSPIInit();
 }
 
-void loop(void) {
-  ptr_hop++;
-  if (ptr_hop >= sizeof(hopping_channel)) ptr_hop = 0;  
-  radio.setChannel(hopping_channel[ptr_hop]);
+void loop() {
+  adjustAndSweepChannels();
   
-  // تأخير بسيط لضمان استقرار الراديو
-  delay(1); 
+  ptr_hop = (ptr_hop + 1) % sizeof(hopping_channel);
+  radio.setChannel(hopping_channel[ptr_hop]);
 }
