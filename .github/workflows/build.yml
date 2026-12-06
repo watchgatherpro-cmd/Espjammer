@@ -1,27 +1,27 @@
-name: Build Dual nRF24 + IR Jammer
+name: Build nrfBlueNullifier
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Install Arduino CLI
-        uses: arduino/setup-arduino-cli@v1
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
+          mv bin/arduino-cli /usr/local/bin/
+          arduino-cli version
 
       - name: Install ESP32 Core
         run: |
           arduino-cli config init
-          arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
 
@@ -29,31 +29,12 @@ jobs:
         run: |
           arduino-cli lib install "RF24"
 
-      - name: Compile Sketch
+      - name: Build Sketch
         run: |
-          # البحث التلقائي عن أي ملف .ino في جذر المستودع
-          INO_FILE=$(find . -maxdepth 1 -name "*.ino" | head -n 1)
-          
-          if [ -z "$INO_FILE" ]; then
-            echo "Error: No .ino file found in repository root!"
-            exit 1
-          fi
-          
-          echo "Found sketch file: $INO_FILE"
-          
-          # استخراج اسم الملف (بدون .ino) ليكون اسم المجلد المؤقت
-          SKETCH_NAME=$(basename "$INO_FILE" .ino)
-          
-          # إنشاء مجلد مؤقت بنفس اسم الملف ونسخ الكود إليه
-          mkdir -p build_temp/$SKETCH_NAME
-          cp "$INO_FILE" build_temp/$SKETCH_NAME/
-          
-          # الدخول للمجلد وتجميع الكود للوحة ESP32-S3
-          cd build_temp/$SKETCH_NAME
-          arduino-cli compile --fqbn esp32:esp32:esp32s3 --output-dir ../../build .
+          arduino-cli compile --fqbn esp32:esp32:esp32s3:PSRAM=opi --output-dir build nrfBlueNullifier.ino
 
-      - name: Upload Build Artifact
+      - name: Upload Firmware
         uses: actions/upload-artifact@v4
         with:
-          name: Dual-Jammer-IR-Firmware
+          name: nrfBlueNullifier-firmware
           path: build/*.bin
